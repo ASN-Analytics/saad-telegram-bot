@@ -124,6 +124,13 @@ def main():
         )
         return 0
 
+    # اسم البوت اللي بيظهر في تيليجرام (عام لكل الشاتات)
+    try:
+        telegram("setMyName", {"name": "سعد"})
+        print("اسم البوت اتظبط: سعد", flush=True)
+    except Exception as exc:
+        print("setMyName فشل (مش مشكلة، هنكمل): {}".format(exc), flush=True)
+
     try:
         data = telegram(
             "getUpdates",
