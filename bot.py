@@ -28,7 +28,7 @@ MAX_REPLIES_PER_RUN = 3
 MAX_INPUT_CHARS = 1500
 TIMEOUT = 45
 
-# أول موديل متاح على الـFree tier في ديسمبر 2026، والباقي بدائل لو رجع 404/429
+# أول موديل متاح على الـFree tier في ديسمبر 2026، والباقي بدائل لو رجع 404/429/503
 MODELS = [
     "gemini-3.8-flash",
     "gemini-3.6-flash",
@@ -145,9 +145,7 @@ def main():
         print("مفيش رسايل جديدة", flush=True)
         return 0
 
-    last_update_id = max(u.get("update_id", 0) for u in updates)
-
-    pending = []
+    pending = []  # (update_id, msg, text)
     for upd in updates:
         msg = upd.get("message") or {}
         chat_id = (msg.get("chat") or {}).get("id")
@@ -158,12 +156,13 @@ def main():
             continue
         if (msg.get("from") or {}).get("is_bot"):
             continue
-        pending.append((msg, text[:MAX_INPUT_CHARS]))
+        pending.append((upd.get("update_id", 0), msg, text[:MAX_INPUT_CHARS]))
 
     print("تحديثات: {} | رسايل مسموحة: {}".format(len(updates), len(pending)), flush=True)
 
+    handled = pending[:MAX_REPLIES_PER_RUN]
     sent = 0
-    for msg, text in pending[:MAX_REPLIES_PER_RUN]:
+    for _uid, msg, text in handled:
         chat_id = msg["chat"]["id"]
         sender = (msg.get("from") or {}).get("first_name") or "صاحب الشغل"
         reply = ask_gemini(text, sender) or FALLBACK_REPLY
@@ -176,17 +175,35 @@ def main():
             },
         }
         try:
-            telegram("sendMessage", payload)
+            result = telegram("sendMessage", payload)
             sent += 1
-            print("رد اتبعت على {}".format(chat_id), flush=True)
+            info = result.get("result") or {}
+            print(
+                "رد اتبعت | chat={} | message_id={} | {}".format(
+                    chat_id, info.get("message_id"), reply.replace("\n", " ")[:300]
+                ),
+                flush=True,
+            )
         except Exception as exc:
             print("sendMessage فشل على {}: {}".format(chat_id, exc), flush=True)
 
-    # تأكيد كل التحديثات اللي اتقريت، عشان متترجعش تاني في التشغيل الجاي
+    # بنأكد التحديثات اللي اتعالجت واللي مش من الشاتين بس.
+    # الرسايل اللي فوق الحد بتفضل غير مؤكدة عشان تتعالج في التشغيل الجاي بدل ما تتوه.
+    handled_ids = {uid for uid, _m, _t in handled}
+    confirm_to = 0
+    for upd in updates:
+        uid = upd.get("update_id", 0)
+        msg = upd.get("message") or {}
+        if (msg.get("chat") or {}).get("id") not in ALLOWED_CHATS or uid in handled_ids:
+            confirm_to = max(confirm_to, uid)
+    leftover = len(pending) - len(handled)
+    if leftover > 0:
+        print("لسه {} رسالة مستنية التشغيل الجاي".format(leftover), flush=True)
+
     try:
         telegram(
             "getUpdates",
-            {"offset": last_update_id + 1, "limit": 1, "timeout": 0},
+            {"offset": confirm_to + 1, "limit": 1, "timeout": 0},
         )
     except Exception as exc:
         print("تأكيد الـoffset فشل: {}".format(exc), flush=True)
