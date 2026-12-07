@@ -116,8 +116,13 @@ def ask_gemini(text, sender):
 
 def main():
     if not TOKEN or not GEMINI_KEY:
-        print("ناقص TELEGRAM_BOT_TOKEN أو GEMINI_API_KEY في الـSecrets", flush=True)
-        return 1
+        # من غير سيكرتس مفيش فايدة من التشغيل، وبنسيب الـrun يعدي عشان ميبقاش أحمر كل 5 دقايق
+        print(
+            "مفيش تشغيل: ناقص TELEGRAM_BOT_TOKEN أو GEMINI_API_KEY في Secrets الريبو "
+            "(Settings -> Secrets and variables -> Actions)",
+            flush=True,
+        )
+        return 0
 
     try:
         data = telegram(
